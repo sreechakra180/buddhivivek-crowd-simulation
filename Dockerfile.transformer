@@ -1,0 +1,50 @@
+# Buddhi Transformer Model Server
+# High-performance serving with vLLM
+
+FROM nvidia/cuda:12.1-cudnn8-runtime-ubuntu22.04
+
+WORKDIR /app
+
+# Install Python and dependencies
+RUN apt-get update && apt-get install -y \
+    python3.10 \
+    python3-pip \
+    python3.10-venv \
+    git \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create virtual environment
+RUN python3.10 -m venv /app/venv
+ENV PATH="/app/venv/bin:$PATH"
+
+# Install PyTorch with CUDA
+RUN pip install --no-cache-dir \
+    torch --index-url https://download.pytorch.org/whl/cu121
+
+# Install vLLM for optimized inference
+RUN pip install --no-cache-dir vllm
+
+# Install other dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Install Buddhi transformer package
+COPY buddhi_transformer/ /app/buddhi_transformer/
+RUN pip install -e /app/buddhi_transformer/
+
+# Copy model server
+COPY server/llm_server.py /app/
+
+# Copy model weights (or mount at runtime)
+# COPY checkpoints/ /app/checkpoints/
+
+# Expose port
+EXPOSE 8001
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
+    CMD curl -f http://localhost:8001/health || exit 1
+
+# Run server
+CMD ["python3", "llm_server.py", "--model", "/app/checkpoints/phase3/merged", "--port", "8001"]

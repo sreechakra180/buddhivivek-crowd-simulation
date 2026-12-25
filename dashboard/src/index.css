@@ -1,0 +1,91 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  --bg-void: #050508;
+  --bg-deep: #08090f;
+  --bg-surface: #0d0e1a;
+  --bg-card: #111224;
+  --bg-hover: #161830;
+
+  --accent-primary: #4f7cff;
+  --accent-glow: rgba(79, 124, 255, 0.15);
+  --accent-pulse: rgba(79, 124, 255, 0.4);
+
+  --node-doctor: #ff6b6b;
+  --node-teacher: #ffd93d;
+  --node-engineer: #4ecdc4;
+  --node-journalist: #a8e6cf;
+  --node-politician: #c44dff;
+  --node-scientist: #00d4ff;
+  --node-farmer: #95e06c;
+  --node-lawyer: #ff9f43;
+  --node-artist: #fd79a8;
+  --node-business: #fdcb6e;
+  --node-general: #b2bec3;
+  --node-athlete: #55efc4;
+
+  --text-primary: #e8eaf0;
+  --text-secondary: #8892a4;
+  --text-muted: #4a5068;
+  --text-accent: #4f7cff;
+
+  --border-subtle: rgba(255,255,255,0.04);
+  --border-glow: rgba(79,124,255,0.3);
+
+  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  --font-sans: 'Inter', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { 
+  background: var(--bg-void); 
+  color: var(--text-primary); 
+  font-family: var(--font-sans); 
+  overflow-x: hidden; 
+  min-height: 100vh;
+}
+
+/* Breathing glow animation for active nodes */
+@keyframes breathe { 0%,100%{opacity:0.6; transform:scale(1)} 50%{opacity:1; transform:scale(1.08)} }
+@keyframes pulse-ring { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(2.5);opacity:0} }
+@keyframes data-flow { 0%{stroke-dashoffset:1000} 100%{stroke-dashoffset:0} }
+@keyframes fade-in-up { from{opacity:0;transform:translateY(12px)} to{opacity:1;transform:translateY(0)} }
+@keyframes scan-line { 0%{top:-100%} 100%{top:100%} }
+@keyframes number-tick { from{opacity:0;transform:translateY(-8px)} to{opacity:1;transform:translateY(0)} }
+@keyframes glow-pulse { 0%,100%{box-shadow:0 0 20px var(--accent-pulse)} 50%{box-shadow:0 0 40px var(--accent-pulse), 0 0 80px var(--accent-glow)} }
+@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+.animate-spin { animation: spin 1s linear infinite; }
+
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  backdrop-filter: blur(20px);
+  transition: all 0.3s ease;
+}
+.card:hover { border-color: var(--border-glow); }
+
+.mono { font-family: var(--font-mono); }
+.glow { animation: glow-pulse 3s ease-in-out infinite; }
+
+/* Scanline overlay for the whole app — subtle sci-fi texture */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+  pointer-events: none;
+  z-index: 9999;
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: var(--bg-void); }
+::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+
+/* Utility classes */
+.flex-center { display: flex; align-items: center; justify-content: center; }
+.text-glow { text-shadow: 0 0 10px var(--accent-glow); }
+.animate-in { animation: fade-in-up 0.6s ease-out forwards; }

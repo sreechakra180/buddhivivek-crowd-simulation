@@ -1,0 +1,58 @@
+# Buddhi Transformer Training Container
+# Multi-GPU training with PyTorch + FSDP
+
+FROM nvidia/cuda:12.1-cudnn8-devel-ubuntu22.04
+
+WORKDIR /app
+
+# Install Python and dependencies
+RUN apt-get update && apt-get install -y \
+    python3.10 \
+    python3-pip \
+    python3.10-venv \
+    git \
+    curl \
+    libopenblas-dev \
+    libopenmpi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create virtual environment
+RUN python3.10 -m venv /app/venv
+ENV PATH="/app/venv/bin:$PATH"
+
+# Install PyTorch with CUDA
+RUN pip install --no-cache-dir \
+    torch --index-url https://download.pytorch.org/whl/cu121
+
+# Install training dependencies
+RUN pip install --no-cache-dir \
+    transformers \
+    datasets \
+    accelerate \
+    peft \
+    sentencepiece \
+    protobuf \
+    wandb \
+    pyyaml \
+    scipy \
+    numpy
+
+# Install Buddhi transformer package
+COPY buddhi_transformer/ /app/buddhi_transformer/
+RUN pip install -e /app/buddhi_transformer/
+
+# Copy training scripts
+COPY training/ /app/training/
+
+# Copy requirements
+COPY requirements.txt /app/
+RUN pip install -r /app/requirements.txt
+
+# Set environment variables
+ENV PYTHONPATH=/app
+ENV CUDA_LAUNCH_BLOCKING=0
+ENV NCCL_IB_DISABLE=1
+ENV TOKENIZERS_PARALLELISM=false
+
+# Default command (override in docker-compose)
+CMD ["python", "training/train.py", "--phase", "1", "--config", "training/training_config.yaml"]

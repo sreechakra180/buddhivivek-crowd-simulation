@@ -1,0 +1,212 @@
+version: '3.8'
+
+services:
+  # =============================================================================
+  # Transformer Model Server (GPU)
+  # =============================================================================
+  transformer:
+    build:
+      context: .
+      dockerfile: Dockerfile.transformer
+    container_name: buddhi-transformer
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./checkpoints:/app/checkpoints
+    environment:
+      - CUDA_VISIBLE_DEVICES=0
+      - MODEL_PATH=/app/checkpoints/phase3/merged
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+    profiles:
+      - with-transformer
+
+  # =============================================================================
+  # Main API Server
+  # =============================================================================
+  api:
+    build: .
+    container_name: buddhi-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./app:/app/app
+    environment:
+      - LLM_MODE=${LLM_MODE:-auto}
+      - TRANSFORMER_URL=${TRANSFORMER_URL:-http://transformer:8001}
+      - DATABASE_URL=postgresql://simuser:simpass@postgres:5432/buddhi
+      - REDIS_URL=redis://redis:6379
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - NVIDIA_BASE_URL=${NVIDIA_BASE_URL:-https://integrate.api.nvidia.com/v1}
+      - NVIDIA_MODEL=${NVIDIA_MODEL:-meta/llama-3.3-70b-instruct}
+      - NVIDIA_MAX_TOKENS=${NVIDIA_MAX_TOKENS:-1024}
+      - NVIDIA_TEMPERATURE=${NVIDIA_TEMPERATURE:-0.7}
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+
+  # =============================================================================
+  # Celery Worker
+  # =============================================================================
+  worker:
+    build: .
+    container_name: buddhi-worker
+    command: celery -A app.tasks worker --loglevel=info --pool=gevent
+    volumes:
+      - ./app:/app/app
+    environment:
+      - LLM_MODE=${LLM_MODE:-auto}
+      - TRANSFORMER_URL=${TRANSFORMER_URL:-http://transformer:8001}
+      - DATABASE_URL=postgresql://simuser:simpass@postgres:5432/buddhi
+      - REDIS_URL=redis://redis:6379
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+
+  # =============================================================================
+  # Celery Beat (Scheduled Tasks)
+  # =============================================================================
+  beat:
+    build: .
+    container_name: buddhi-beat
+    command: celery -A app.tasks beat --loglevel=info
+    environment:
+      - DATABASE_URL=postgresql://simuser:simpass@postgres:5432/buddhi
+      - REDIS_URL=redis://redis:6379
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+
+  # =============================================================================
+  # PostgreSQL Database
+  # =============================================================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: buddhi-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: buddhi
+      POSTGRES_USER: simuser
+      POSTGRES_PASSWORD: simpass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U simuser -d buddhi"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+
+  # =============================================================================
+  # Redis Cache & Message Broker
+  # =============================================================================
+  redis:
+    image: redis:7-alpine
+    container_name: buddhi-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+
+  # =============================================================================
+  # React Dashboard
+  # =============================================================================
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: buddhi-dashboard
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_URL=http://localhost:8000/api/v1
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - buddhi-network
+
+  # =============================================================================
+  # Training Container (Optional - for model training)
+  # =============================================================================
+  training:
+    build:
+      context: .
+      dockerfile: Dockerfile.training
+    container_name: buddhi-training
+    profiles:
+      - training
+    volumes:
+      - ./training:/app/training
+      - ./data:/app/data
+      - ./checkpoints:/app/checkpoints
+      - ./buddhi_transformer:/app/buddhi_transformer
+    environment:
+      - WANDB_API_KEY=${WANDB_API_KEY:-}
+      - WANDB_PROJECT=buddhi-transformer
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 8
+              capabilities: [gpu]
+    command: >
+      python training/train.py
+      --phase 1
+      --config training/training_config.yaml
+      --data /app/data/processed
+      --output /app/checkpoints
+    networks:
+      - buddhi-network
+
+# =============================================================================
+# Volumes
+# =============================================================================
+volumes:
+  postgres_data:
+    driver: local
+  redis_data:
+    driver: local
+
+# =============================================================================
+# Networks
+# =============================================================================
+networks:
+  buddhi-network:
+    driver: bridge
